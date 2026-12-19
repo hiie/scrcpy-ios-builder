@@ -16,6 +16,22 @@ jobs:
       - name: Clone upstream scrcpy-ios v1.2.0
         run: git clone --depth 1 --branch v1.2.0 https://github.com/moteng-network/scrcpy-ios.git upstream
 
+      - name: Stub microphone server (upstream APK no longer distributed)
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile
+          p = Path('upstream/scripts/prepare-resources.py')
+          t = p.read_text()
+          assert 'if not valid_microphone():' in t
+          p.write_text(t.replace('if not valid_microphone():', 'if False:  # mic APK no longer published upstream'))
+          res = Path('upstream/Resources')
+          res.mkdir(exist_ok=True)
+          with zipfile.ZipFile(res / 'microphone-server.jar', 'w') as z:
+              z.writestr('classes.dex', b'')
+          print('microphone-server.jar stubbed; mic forwarding unavailable')
+          PY
+
       - name: Install build tools
         run: brew install xcodegen cmake
 
