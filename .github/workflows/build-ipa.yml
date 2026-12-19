@@ -1,0 +1,46 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths: [".github/workflows/build-ipa.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Clone upstream scrcpy-ios v1.2.0
+        run: git clone --depth 1 --branch v1.2.0 https://github.com/moteng-network/scrcpy-ios.git upstream
+
+      - name: Install build tools
+        run: brew install xcodegen cmake
+
+      - name: Build unsigned device IPA
+        working-directory: upstream
+        run: scripts/build-ios.sh device
+
+      - name: Show IPA info
+        run: |
+          ls -lh upstream/build/Scrcpy-unsigned.ipa
+          shasum -a 256 upstream/build/Scrcpy-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Scrcpy-unsigned-ipa
+          path: upstream/build/Scrcpy-unsigned.ipa
+
+      - name: Publish IPA to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="unsigned-ipa-1.2.0"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "Scrcpy unsigned IPA 1.2.0" \
+              --notes "Unsigned IPA built from moteng-network/scrcpy-ios v1.2.0 (GPL-3.0, source: https://github.com/moteng-network/scrcpy-ios). Requires signing before installation."
+          gh release upload "$TAG" upstream/build/Scrcpy-unsigned.ipa --repo "$GITHUB_REPOSITORY" --clobber
